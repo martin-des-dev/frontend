@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Caretaker Dashboard</title>
+  <link rel="stylesheet" href="./assets/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">ICU Portal — Caretaker</div>
+    <button class="button secondary" onclick="logout()">Logout</button>
+  </header>
+  <div class="container">
+    <div class="grid grid-3" id="patients"></div>
+    <div style="height:16px"></div>
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Update Respiratory Health</h3>
+        <label>Patient</label>
+        <select id="patientSelect"></select>
+        <div class="grid grid-3">
+          <div><label>HR</label><input id="hr" class="input" type="number" /></div>
+          <div><label>SpO₂</label><input id="spo2" class="input" type="number" /></div>
+          <div><label>RR</label><input id="rr" class="input" type="number" /></div>
+        </div>
+        <div class="grid grid-3">
+          <div><label>Vent Mode</label><input id="ventMode" class="input" placeholder="AC-VC" /></div>
+          <div><label>PEEP</label><input id="peep" class="input" type="number" /></div>
+          <div><label>FiO₂</label><input id="fio2" class="input" type="number" /></div>
+        </div>
+        <div class="grid grid-2">
+          <div><label>PIP</label><input id="pip" class="input" type="number" /></div>
+          <div><label>VT</label><input id="vt" class="input" type="number" /></div>
+        </div>
+        <div><label>Notes</label><textarea id="notes" class="input" rows="3"></textarea></div>
+        <div style="height:8px"></div>
+        <button class="button" id="saveHealth">Save Health Update</button>
+      </div>
+
+      <div class="card">
+        <h3>Update Needs / Comfort</h3>
+        <label>Patient</label>
+        <select id="patientSelect2"></select>
+        <div class="grid grid-3">
+          <div><label>Water</label><select id="water"><option>No</option><option>Yes</option></select></div>
+          <div><label>Mouth care</label><select id="mouthCare"><option>No</option><option>Yes</option></select></div>
+          <div><label>Pain</label><select id="pain"><option>None</option><option>Mild</option><option>Moderate</option><option>Severe</option></select></div>
+        </div>
+        <div class="grid grid-3">
+          <div><label>Assistance</label><select id="assistance"><option>None</option><option>Minimal</option><option>Full</option></select></div>
+          <div><label>Temp Adjust</label><select id="tempAdjust"><option>None</option><option>Increase</option><option>Decrease</option></select></div>
+          <div><label>Heat</label><select id="heat"><option>Off</option><option>On</option></select></div>
+        </div>
+        <div class="grid grid-3">
+          <div><label>Cold</label><select id="cold"><option>Off</option><option>On</option></select></div>
+          <div><label>Lights</label><select id="lights"><option>Normal</option><option>Dim</option><option>Off</option></select></div>
+          <div><label>Noise</label><select id="noise"><option>Normal</option><option>Reduce</option></select></div>
+        </div>
+        <div class="grid grid-2">
+          <div><label>Position Change</label><select id="positionChange"><option>No</option><option>Every 2h</option><option>Prone</option></select></div>
+          <div><label>Comfort</label><select id="comfort"><option>Ok</option><option>Uncomfortable</option></select></div>
+        </div>
+        <div class="grid grid-2">
+          <div><label>Emotion Status</label><select id="emotionStatus"><option>Calm</option><option>Anxious</option><option>Agitated</option></select></div>
+          <div><label>Environment</label><select id="environment"><option>Normal</option><option>Too Cold</option><option>Too Hot</option><option>Noisy</option><option>Bright</option></select></div>
+        </div>
+        <div style="height:8px"></div>
+        <button class="button" id="saveNeeds">Save Needs Update</button>
+      </div>
+    </div>
+
+    <div style="height:16px"></div>
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Health History</h3>
+        <label>Patient</label>
+        <select id="patientSelect3"></select>
+        <table class="table" id="healthHistory"><thead><tr><th>Time</th><th>HR</th><th>SpO₂</th><th>RR</th><th>PEEP</th><th>FiO₂</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="card">
+        <h3>Needs History</h3>
+        <label>Patient</label>
+        <select id="patientSelect4"></select>
+        <table class="table" id="needsHistory"><thead><tr><th>Time</th><th>Pain</th><th>Assistance</th><th>Lights</th><th>Position</th><th>Emotion</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+  <script type="module">
+    import { api, guard, logout, fmtTime } from "./assets/app.js";
+    window.logout = logout;
+    guard("caretaker");
+
+    const selects = ["patientSelect","patientSelect2","patientSelect3","patientSelect4"].map(id => document.getElementById(id));
+
+    async function loadPatients() {
+      const data = await api("/api/caretaker/patients");
+      const list = data.patients;
+      const cards = document.getElementById("patients");
+      cards.innerHTML = "";
+      list.forEach(p => {
+        const div = document.createElement("div");
+        div.className = "card";
+        div.innerHTML = `<div class="kpi">${p.name}</div><div class="muted">${p.age} yrs — ${p.condition}</div>`;
+        cards.appendChild(div);
+      });
+      selects.forEach(sel => {
+        sel.innerHTML = "";
+        list.forEach(p => {
+          const opt = document.createElement("option");
+          opt.value = p.id; opt.textContent = `${p.name} (${p.condition})`;
+          sel.appendChild(opt);
+        });
+      });
+    }
+
+    async function loadHealthHistory() {
+      const pid = document.getElementById("patientSelect3").value;
+      if (!pid) return;
+      const data = await api(`/api/patients/${pid}/health/history`);
+      const tbody = document.querySelector("#healthHistory tbody");
+      tbody.innerHTML = "";
+      data.history.slice().reverse().forEach(h => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${fmtTime(h.timestamp)}</td><td>${h.hr}</td><td class="${h.spo2<85?'danger':''}">${h.spo2}</td><td>${h.rr}</td><td>${h.peep}</td><td>${h.fio2}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function loadNeedsHistory() {
+      const pid = document.getElementById("patientSelect4").value;
+      if (!pid) return;
+      const data = await api(`/api/patients/${pid}/needs/history`);
+      const tbody = document.querySelector("#needsHistory tbody");
+      tbody.innerHTML = "";
+      data.items.slice().reverse().forEach(n => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${fmtTime(n.timestamp)}</td><td>${n.pain}</td><td>${n.assistance}</td><td>${n.lights}</td><td>${n.positionChange}</td><td>${n.emotionStatus}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById("saveHealth").addEventListener("click", async ()=>{
+      const pid = document.getElementById("patientSelect").value;
+      const payload = {
+        hr: Number(document.getElementById("hr").value),
+        spo2: Number(document.getElementById("spo2").value),
+        rr: Number(document.getElementById("rr").value),
+        ventMode: document.getElementById("ventMode").value || "AC-VC",
+        peep: Number(document.getElementById("peep").value),
+        fio2: Number(document.getElementById("fio2").value),
+        pip: Number(document.getElementById("pip").value),
+        vt: Number(document.getElementById("vt").value),
+        notes: document.getElementById("notes").value
+      };
+      await api(`/api/patients/${pid}/health`, "POST", payload);
+      loadHealthHistory();
+      alert("Health update saved.");
+    });
+
+    document.getElementById("saveNeeds").addEventListener("click", async ()=>{
+      const pid = document.getElementById("patientSelect2").value;
+      const payload = {
+        water: document.getElementById("water").value,
+        mouthCare: document.getElementById("mouthCare").value,
+        pain: document.getElementById("pain").value,
+        assistance: document.getElementById("assistance").value,
+        tempAdjust: document.getElementById("tempAdjust").value,
+        heat: document.getElementById("heat").value,
+        cold: document.getElementById("cold").value,
+        lights: document.getElementById("lights").value,
+        noise: document.getElementById("noise").value,
+        positionChange: document.getElementById("positionChange").value,
+        comfort: document.getElementById("comfort").value,
+        emotionStatus: document.getElementById("emotionStatus").value,
+        environment: document.getElementById("environment").value
+      };
+      await api(`/api/patients/${pid}/needs`, "POST", payload);
+      loadNeedsHistory();
+      alert("Needs update saved.");
+    });
+
+    await loadPatients();
+    setInterval(()=>{ loadPatients(); loadHealthHistory(); loadNeedsHistory(); }, 5000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ICU Portal — Login</title>
+  <link rel="stylesheet" href="./assets/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">ICU Portal</div>
+    <div>
+      <span class="badge">Roles: admin / nurse / family</span>
+    </div>
+  </header>
+  <div class="container">
+    <div class="grid grid-2">
+      <div class="card">
+        <h2>Sign in</h2>
+        <p class="muted">Use the default credentials for demo:</p>
+        <ul class="muted">
+          <li>admin / <code>admin00</code></li>
+          <li>nurse / <code>nurse11</code></li>
+          <li>family / <code>family22</code></li>
+        </ul>
+        <div style="height:8px"></div>
+        <label>Username</label>
+        <input id="username" class="input" placeholder="admin | nurse | family" />
+        <div style="height:8px"></div>
+        <label>Password</label>
+        <input id="password" class="input" placeholder="password" type="password" />
+        <div style="height:12px"></div>
+        <button class="button" id="loginBtn">Login</button>
+        <div style="height:12px"></div>
+        <div class="muted">API Base: <input id="apibase" class="input" placeholder="http://localhost:8080" /></div>
+        <div id="error" class="alert hidden"></div>
+      </div>
+      <div class="card">
+        <h3>About</h3>
+        <p>This portal demonstrates a role-protected ICU workflow for ventilated patients.</p>
+        <p>After login, you'll be redirected to your dashboard:</p>
+        <ul>
+          <li><b>Admin:</b> full overview, assignments, EHR/EMR.</li>
+          <li><b>Caretaker:</b> update respiratory data & needs; view history.</li>
+          <li><b>Family:</b> receive patient messages & interrupt alerts.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <footer class="footer">© 2025 ICU Portal Prototype</footer>
+  <script type="module">
+    import { api } from "./assets/app.js";
+    document.getElementById("apibase").value = localStorage.getItem("API_BASE") || "http://localhost:8080";
+    document.getElementById("apibase").addEventListener("change", (e)=>{
+      localStorage.setItem("API_BASE", e.target.value);
+    });
+    document.getElementById("loginBtn").addEventListener("click", async ()=>{
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value.trim();
+      const error = document.getElementById("error");
+      error.classList.add("hidden");
+      try {
+        const data = await api("/api/login", "POST", { username, password });
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("role", data.role);
+        localStorage.setItem("userId", data.userId);
+        if (data.role === "admin") window.location.href = "/admin.html";
+        else if (data.role === "caretaker") window.location.href = "/caretaker.html";
+        else if (data.role === "family") window.location.href = "/family.html";
+        else window.location.href = "/index.html";
+      } catch (e) {
+        error.textContent = e.message;
+        error.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

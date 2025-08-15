@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Dashboard</title>
+  <link rel="stylesheet" href="./assets/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">ICU Portal — Family</div>
+    <button class="button secondary" onclick="logout()">Logout</button>
+  </header>
+  <div class="container">
+    <div id="interrupt" class="alert hidden">Patient is not feeling good — low SpO₂</div>
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Patient & Recent Health</h3>
+        <div id="patientInfo"></div>
+        <table class="table" id="healthTable">
+          <thead><tr><th>Time</th><th>HR</th><th>SpO₂</th><th>RR</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Messages</h3>
+        <div id="messages"></div>
+        <div style="height:8px"></div>
+        <input id="msg" class="input" placeholder="Write a message to patient/caretaker" />
+        <div style="height:8px"></div>
+        <button class="button" id="sendBtn">Send</button>
+      </div>
+    </div>
+  </div>
+  <script type="module">
+    import { api, guard, logout, fmtTime } from "./assets/app.js";
+    window.logout = logout;
+    guard("family");
+
+    async function load() {
+      const data = await api("/api/family/patient");
+      const { patient, records, messages, interrupt } = data;
+      document.getElementById("patientInfo").innerHTML = `<div><b>${patient.name}</b>, ${patient.age} — ${patient.condition}</div>`;
+      const tbody = document.querySelector("#healthTable tbody");
+      tbody.innerHTML = "";
+      records.slice().reverse().forEach(r => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${fmtTime(r.timestamp)}</td><td>${r.hr}</td><td class="${r.spo2<85?'danger':''}">${r.spo2}</td><td>${r.rr}</td>`;
+        tbody.appendChild(tr);
+      });
+      const msgs = document.getElementById("messages");
+      msgs.innerHTML = "";
+      messages.slice().reverse().forEach(m => {
+        const div = document.createElement("div");
+        const who = m.from === "system" ? '<span class="badge danger">Alert</span>' : `<span class="badge">${m.from}</span>`;
+        div.innerHTML = `${who} — ${fmtTime(m.timestamp)}<br/>${m.text}<hr style="border-color:#1f2937">`;
+        msgs.appendChild(div);
+      });
+      const inter = document.getElementById("interrupt");
+      if (interrupt) inter.classList.remove("hidden"); else inter.classList.add("hidden");
+    }
+
+    document.getElementById("sendBtn").addEventListener("click", async ()=>{
+      const text = document.getElementById("msg").value.trim();
+      if (!text) return;
+      await api("/api/family/message", "POST", { text });
+      document.getElementById("msg").value = "";
+      load();
+    });
+
+    load();
+    setInterval(load, 5000);
+  </script>
+</body>
+</html>

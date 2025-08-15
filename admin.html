@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard</title>
+  <link rel="stylesheet" href="./assets/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">ICU Portal — Admin</div>
+    <button class="button secondary" onclick="logout()">Logout</button>
+  </header>
+  <div class="container">
+    <div class="grid grid-3" id="kpis">
+      <div class="card"><div class="muted">Patients</div><div class="kpi" id="kpiPatients">0</div></div>
+      <div class="card"><div class="muted">Caretakers</div><div class="kpi" id="kpiCaretakers">0</div></div>
+      <div class="card"><div class="muted">Open Needs</div><div class="kpi" id="kpiNeeds">0</div></div>
+    </div>
+
+    <div style="height:16px"></div>
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Assignments (3 patients per caretaker)</h3>
+        <label>Caretaker</label>
+        <select id="caretakerSelect"></select>
+        <label>Patients (choose up to 3)</label>
+        <select id="patientMulti" multiple size="6"></select>
+        <div style="height:8px"></div>
+        <button class="button" id="saveAssign">Save Assignments</button>
+      </div>
+      <div class="card">
+        <h3>EHR / EMR (Read-only)</h3>
+        <label>Patient</label>
+        <select id="ehrPatient"></select>
+        <pre id="ehrBox" style="white-space:pre-wrap;background:#0b1220;padding:12px;border-radius:12px;border:1px solid #374151;"></pre>
+      </div>
+    </div>
+
+    <div style="height:16px"></div>
+    <div class="card">
+      <h3>Activity Stream (Health, Needs, Messages)</h3>
+      <div id="stream"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, guard, logout, fmtTime } from "./assets/app.js";
+    window.logout = logout;
+    guard("admin");
+
+    async function loadOverview() {
+      const data = await api("/api/admin/overview");
+      const { patients, caretakers, needs, messages, healthRecords } = data;
+      document.getElementById("kpiPatients").textContent = patients.length;
+      document.getElementById("kpiCaretakers").textContent = caretakers.length;
+      document.getElementById("kpiNeeds").textContent = needs.length;
+
+      const caretSel = document.getElementById("caretakerSelect");
+      caretSel.innerHTML = "";
+      caretakers.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c.id; opt.textContent = c.username;
+        caretSel.appendChild(opt);
+      });
+
+      const patMulti = document.getElementById("patientMulti");
+      patMulti.innerHTML = "";
+      patients.forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p.id; opt.textContent = `${p.name} (${p.condition})`;
+        patMulti.appendChild(opt);
+      });
+
+      const ehrSelect = document.getElementById("ehrPatient");
+      ehrSelect.innerHTML = "";
+      patients.forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p.id; opt.textContent = `${p.name}`;
+        ehrSelect.appendChild(opt);
+      });
+
+      const stream = document.getElementById("stream");
+      stream.innerHTML = "";
+      const items = [
+        ...healthRecords.slice(-20).map(h => ({ ts: h.timestamp, kind: "Health", text: `${h.patientId}: HR ${h.hr}, SpO₂ ${h.spo2}, RR ${h.rr}` })),
+        ...needs.slice(-20).map(n => ({ ts: n.timestamp, kind: "Needs", text: `${n.patientId}: pain ${n.pain}, lights ${n.lights}, pos ${n.positionChange}` })),
+        ...messages.slice(-20).map(m => ({ ts: m.timestamp, kind: `Msg(${m.from})`, text: `${m.patientId}: ${m.text}` }))
+      ].sort((a,b)=>b.ts-a.ts).slice(0,30);
+      items.forEach(i => {
+        const div = document.createElement("div");
+        div.innerHTML = `<span class="badge">${i.kind}</span> ${fmtTime(i.ts)} — ${i.text}<hr style="border-color:#1f2937">`;
+        stream.appendChild(div);
+      });
+    }
+
+    document.getElementById("saveAssign").addEventListener("click", async ()=>{
+      const caretakerId = document.getElementById("caretakerSelect").value;
+      const patientIds = Array.from(document.getElementById("patientMulti").selectedOptions).map(o => o.value).slice(0,3);
+      await api("/api/admin/assign", "POST", { caretakerId, patientIds });
+      alert("Assignments saved (max 3 per caretaker).");
+      loadOverview();
+    });
+
+    document.getElementById("ehrPatient").addEventListener("change", async (e)=>{
+      const id = e.target.value;
+      const data = await api(`/api/patients/${id}/ehr`);
+      document.getElementById("ehrBox").textContent = "EHR: " + JSON.stringify(data.ehr, null, 2) + "\n\nEMR: " + JSON.stringify(data.emr, null, 2);
+    });
+
+    loadOverview();
+    setInterval(loadOverview, 5000);
+  </script>
+</body>
+</html>
